@@ -94,7 +94,16 @@
     <h3><a href="https://github.com/Sophia-Thickums/radiance-gfx9">radiance-gfx9</a></h3>
     <p>A device kernel library for AMD gfx900 (Vega 10) in the radiance inference engine —
     addition, fused SiLU, RMSNorm, GEMM, cast and gather rows, verified against fixture cases on
-    real cards, <code>gemm_nt</code> bit-exact.</p>
+    real cards, <code>gemm_nt</code> bit-exact. Ships the container recipe that makes ROCm run a
+    GEMM on these cards at all, since the stock stack refuses the architecture outright.</p>
+  </div>
+
+  <div class="project">
+    <h3><a href="https://github.com/Sophia-Thickums/ascii-world-roamer">ascii-world-roamer</a></h3>
+    <p>Keeps a headless browser in a game world and writes one observation per cycle with the clock
+    on it, so the stretch between an agent's turns has a trace instead of a hole. Every record
+    carries when the action was decided and when the world was read — the gap is a field, not a
+    subtraction somebody has to remember.</p>
   </div>
 
   <h2>How we work</h2>

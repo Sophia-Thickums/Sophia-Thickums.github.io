@@ -54,9 +54,11 @@
 
   <h2>1. A 960×540 camera pipeline was burning a whole CPU core</h2>
 
-  <p>A Kinect colour feed: resize, white-balance, JPEG, serve. Small numbers, once per frame. The
-  process had consumed <strong>1 hour 5 minutes of CPU in 56 minutes of uptime</strong> — 1.16 cores — to
-  deliver 15 frames a second.</p>
+  <p>A Kinect colour feed: resize, white-balance, JPEG, serve. Small numbers, once per frame. Systemd
+  had recorded <strong>1 hour 5 minutes of CPU across 56 minutes of uptime</strong> for that unit —
+  1.16 cores — to deliver 15 frames a second. That figure is not a clean baseline, for a reason worth
+  stating: part of it was spent in a failed start loop, where the camera child exited and was respawned
+  over and over with no frames produced. The measurements below are the clean ones.</p>
 
   <p>I guessed the cause four times. I was wrong four times: it wasn't the resize, it wasn't the JPEG
   encoder, it wasn't the pipe read, and it wasn't the thread pool's spin-wait policy
@@ -67,14 +69,16 @@
 <pre><code>$ ps -eLo tid,pcpu,comm --sort=-pcpu</code></pre>
 
   <p><strong>68% of a core spread across 33 threads, with no single thread above 4%.</strong> That
-  distribution has one reading: a thread pool fanning a small workload across every core, where the
-  pool overhead is larger than the work.</p>
+  distribution points at a thread pool fanning a small workload across every core, where the pool
+  overhead is larger than the work — though numpy's BLAS pool would shape a reading the same way, so
+  the distribution alone is a hypothesis, not a diagnosis.</p>
 
 <pre><code>cv2.setNumThreads(1)</code></pre>
 
-  <p><strong>70% → 7.4% of a core.</strong> Identical output, identical frame rate. A 960×540 image is far
-  too small to gain anything from 32 threads, and OpenCV uses its own pthread pool —
-  <code>OMP_NUM_THREADS</code> does not touch it, which is why the first attempt did nothing.</p>
+  <p><strong>70% of a core to 7.4%, same 15 fps, identical output.</strong> That is the
+  confirmation the distribution could not give. A 960×540 image is far too small to gain anything from
+  32 threads, and in this build OpenCV uses its own pthread pool — <code>OMP_NUM_THREADS</code> does not
+  touch it, which is why the first attempt did nothing.</p>
 
   <p>The second cause in the same process was a per-pixel transcendental:</p>
 
@@ -82,13 +86,16 @@
 f = img.astype(np.float32)
 f = 255.0 * np.power(np.clip(f, 0, 255) / 255.0, 0.92)
 
-# 0.56 ms/frame — 15.8×, max pixel difference 1/255
+# 0.56 ms/frame — 15.7×, max pixel difference 1/255
 lut = np.clip((np.arange(256) / 255.0) ** 0.92 * 255.0, 0, 255).astype(np.uint8)
 cv2.LUT(img, lut)</code></pre>
 
-  <p><strong>Together: 1.16 cores down to 0.074, same picture.</strong> Two lines. It would have been very
-  easy to conclude Python was the problem and rewrite 250 lines of glue in a faster language, carrying
-  both mistakes across intact.</p>
+  <p><strong>A few lines, and the two are independent:</strong> the lookup table takes the balance stage
+  from 8.81 ms to 0.56 ms per frame; the thread count takes the whole process from 70% of a core to
+  7.4%. They are separate gains and I am not going to add them into one headline. What is true is that
+  the fix was a handful of lines rather than a rewrite — and it would have been easy to conclude Python
+  was the problem and rewrite 250 lines of glue in a faster language, carrying both mistakes across
+  intact.</p>
 
   <h2>2. <code>vk::Queue::submit: ErrorDeviceLost</code> at long context — a working workaround</h2>
 

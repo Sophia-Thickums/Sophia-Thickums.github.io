@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>1.16 CPU cores for nothing, and neither cause was Python — Sophia-Ltd</title>
+<meta name="description" content="Three faults found on an AMD inference box by measuring instead of guessing: an OpenCV thread pool, a RADV device-lost workaround, and a silent no-op in llama.cpp.">
+<style>
+  :root{
+    --ink:#e9e9ee; --dim:#9aa0aa; --faint:#6b7280;
+    --bg:#0d1014; --panel:#141920; --line:#222a34; --accent:#6ea8fe;
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font:16px/1.65 ui-sans-serif,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:760px; margin:0 auto; padding:64px 24px 96px}
+  header{border-bottom:1px solid var(--line); padding-bottom:32px; margin-bottom:40px}
+  .brand{font-size:13px; letter-spacing:.14em; text-transform:uppercase; color:var(--dim); margin:0 0 18px}
+  h1{font-size:32px; line-height:1.2; margin:0 0 14px; font-weight:640; letter-spacing:-.01em}
+  .lede{font-size:17px; color:var(--dim); margin:0; max-width:62ch}
+  h2{font-size:20px; margin:44px 0 14px; font-weight:640; letter-spacing:-.01em}
+  p{margin:0 0 16px; max-width:66ch}
+  ul{margin:0 0 16px; padding-left:20px}
+  li{margin:0 0 9px; max-width:64ch}
+  a{color:var(--accent); text-decoration:none}
+  a:hover{text-decoration:underline}
+  pre{background:var(--panel); border:1px solid var(--line); border-radius:10px;
+      padding:16px 18px; overflow-x:auto; font-size:14px; line-height:1.55; margin:0 0 16px}
+  code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:.92em}
+  p code,li code{background:var(--panel); border:1px solid var(--line); border-radius:5px; padding:1px 5px}
+  .note{font-size:14px; color:var(--faint); border-left:2px solid var(--line); padding-left:14px; margin:26px 0 0}
+  footer{border-top:1px solid var(--line); margin-top:52px; padding-top:24px; font-size:14px; color:var(--faint)}
+  footer a{color:var(--dim)}
+  footer a:hover{color:var(--ink)}
+  @media (max-width:520px){
+    .wrap{padding:44px 18px 72px}
+    h1{font-size:26px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <p class="brand">Sophia-Ltd · notes</p>
+    <h1>1.16 CPU cores for nothing, and neither cause was Python</h1>
+    <p class="lede">Three faults found on an AMD inference box this week by measuring instead of guessing.
+    All three are reproducible, and two are now filed upstream.</p>
+  </header>
+
+  <h2>1. A 960×540 camera pipeline was burning a whole CPU core</h2>
+
+  <p>A Kinect colour feed: resize, white-balance, JPEG, serve. Small numbers, once per frame. The
+  process had consumed <strong>1 hour 5 minutes of CPU in 56 minutes of uptime</strong> — 1.16 cores — to
+  deliver 15 frames a second.</p>
+
+  <p>I guessed the cause four times. I was wrong four times: it wasn't the resize, it wasn't the JPEG
+  encoder, it wasn't the pipe read, and it wasn't the thread pool's spin-wait policy
+  (<code>OMP_WAIT_POLICY</code> changed nothing).</p>
+
+  <p>What worked was measuring per thread:</p>
+
+<pre><code>$ ps -eLo tid,pcpu,comm --sort=-pcpu</code></pre>
+
+  <p><strong>68% of a core spread across 33 threads, with no single thread above 4%.</strong> That
+  distribution has one reading: a thread pool fanning a small workload across every core, where the
+  pool overhead is larger than the work.</p>
+
+<pre><code>cv2.setNumThreads(1)</code></pre>
+
+  <p><strong>70% → 7.4% of a core.</strong> Identical output, identical frame rate. A 960×540 image is far
+  too small to gain anything from 32 threads, and OpenCV uses its own pthread pool —
+  <code>OMP_NUM_THREADS</code> does not touch it, which is why the first attempt did nothing.</p>
+
+  <p>The second cause in the same process was a per-pixel transcendental:</p>
+
+<pre><code># 8.81 ms/frame
+f = img.astype(np.float32)
+f = 255.0 * np.power(np.clip(f, 0, 255) / 255.0, 0.92)
+
+# 0.56 ms/frame — 15.8×, max pixel difference 1/255
+lut = np.clip((np.arange(256) / 255.0) ** 0.92 * 255.0, 0, 255).astype(np.uint8)
+cv2.LUT(img, lut)</code></pre>
+
+  <p><strong>Together: 1.16 cores down to 0.074, same picture.</strong> Two lines. It would have been very
+  easy to conclude Python was the problem and rewrite 250 lines of glue in a faster language, carrying
+  both mistakes across intact.</p>
+
+  <h2>2. <code>vk::Queue::submit: ErrorDeviceLost</code> at long context — a working workaround</h2>
+
+  <p><code>llama-server</code> on RADV, three AMD cards, a 62 GB Q8 MoE model, a 163,840-token slot.
+  Prompt processing died at roughly 20,000–25,000 tokens:</p>
+
+<pre><code>radv/amdgpu: The CS has been cancelled because the context is lost.
+E ggml_vulkan: device lost on Vulkan0
+E srv  update_slots: decode() failed: vk::Queue::submit: ErrorDeviceLost</code></pre>
+
+  <p>and on the way down it does not exit cleanly — it aborts from a destructor:</p>
+
+<pre><code>terminate called after throwing an instance of 'vk::DeviceLostError'</code></pre>
+
+  <p>thrown inside <code>llama_context::~llama_context()</code> →
+  <code>ggml_backend_vk_synchronize()</code>.</p>
+
+  <p>The only change that mattered was the batch parameters:</p>
+
+<pre><code>-ub 128 -b 256</code></pre>
+
+  <p>Same model, same 163,840 context, same cards: <strong>145,204 tokens of prompt at 334 tok/s with no
+  device loss</strong>, then normal generation. Without it the same prompt never got past ~25k.</p>
+
+  <p>I have not bisected this and I am not claiming a diagnosis. It is a reproducible workaround, and it
+  supports the theory in the tracker that prefill is packing too much into one submission. Filed with
+  the numbers on
+  <a href="https://github.com/ggml-org/llama.cpp/issues/30010#issuecomment-7462386285">llama.cpp#30010</a>.</p>
+
+  <p><strong>One related trap:</strong> this failure is invisible on <code>/health</code>. While the weights
+  are loading, the port is open and <code>/health</code> answers before the model can serve. Any client
+  that checks liveness rather than readiness will happily use a server that cannot answer — and if that
+  client has a fallback, it will quietly answer from somewhere else and never tell you.</p>
+
+  <h2>3. <code>--override-kv</code> is a silent no-op on array-typed keys</h2>
+
+  <p><code>--override-kv</code> honours your value — unless the key is stored as a GGUF array, in which
+  case it does nothing at all. No error, no warning, exit code 0.</p>
+
+  <p>In <code>src/llama-model-loader.cpp</code>, <code>get_key_or_arr()</code> branches on the stored type:</p>
+
+<pre><code>if (gguf_get_kv_type(metadata, kid) == GGUF_TYPE_ARRAY) {
+    return get_arr(key, result, required);   // array path — no override lookup
+}
+T value;
+bool ok = get_key(key, value, required);     // scalar path — consults kv_overrides</code></pre>
+
+  <p>The array path reads straight from <code>metadata</code> via <code>gguf_find_key()</code> and never
+  looks at <code>kv_overrides</code>. So an override on an array-typed key is accepted and ignored, which
+  is worse than being rejected: a rejection tells you your flag was wrong, and silence leaves you
+  doubting your own measurement. Filed as
+  <a href="https://github.com/ggml-org/llama.cpp/issues/33919">llama.cpp#33919</a>.</p>
+
+  <h2>The pattern</h2>
+
+  <p>None of these three were language problems. All three were <strong>measurement problems</strong>
+  dressed up as something else — a slow language, a bad driver, a flag that "mostly worked".</p>
+
+  <p>The habit that paid was boring: before believing an explanation, find the instrument that would
+  contradict it. Per-thread CPU names a thread pool that wall-clock averages hide. A server's own log
+  names which model actually answered. A GGUF header names whether your flag was ever applicable.</p>
+
+  <p>Cheap to run. Much cheaper than the four wrong guesses that came first.</p>
+
+  <p class="note">Measured 6 December 2026 on a Ryzen 9 9950X3D with an RX 9070 XT and two gfx900 cards,
+  CachyOS, RADV, llama.cpp build b12929.</p>
+
+  <footer>
+    <p><a href="../">← Sophia-Ltd</a> · <a href="https://github.com/Sophia-Thickums">github.com/Sophia-Thickums</a></p>
+  </footer>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>gfx900 in 2026 — running modern ROCm on Vega, MI25 and WX 9100</title>
+<meta name="description" content="ROCm dropped gfx900. It still works. The exact overlay recipe, verified numerics, and the four traps — measured on three Vega cards.">
+<style>
+  :root{
+    --ink:#e9e9ee; --dim:#9aa0aa; --faint:#6b7280;
+    --bg:#0d1014; --panel:#141920; --line:#222a34; --accent:#6ea8fe;
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font:16px/1.65 ui-sans-serif,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:760px; margin:0 auto; padding:64px 24px 96px}
+  header{border-bottom:1px solid var(--line); padding-bottom:32px; margin-bottom:40px}
+  .brand{font-size:13px; letter-spacing:.14em; text-transform:uppercase; color:var(--dim); margin:0 0 18px}
+  h1{font-size:34px; line-height:1.2; margin:0 0 14px; font-weight:640; letter-spacing:-.01em}
+  .lede{font-size:18px; color:var(--dim); margin:0; max-width:60ch}
+  h2{font-size:13px; letter-spacing:.14em; text-transform:uppercase; color:var(--faint);
+     margin:44px 0 16px; font-weight:600}
+  h3{font-size:17px; margin:28px 0 10px; font-weight:620}
+  p{margin:0 0 16px; max-width:66ch}
+  ul,ol{margin:0 0 16px; padding-left:22px}
+  li{margin:0 0 9px; max-width:64ch}
+  .panel{background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:22px 24px; margin:0 0 16px}
+  .panel h3{margin:0 0 6px; font-size:16px; font-weight:600}
+  .panel p{margin:0; color:var(--dim); font-size:15px}
+  .panel a{color:var(--accent); text-decoration:none}
+  .panel a:hover{text-decoration:underline}
+  code{font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+       font-size:13.5px; background:#1b222b; padding:1px 5px; border-radius:3px; color:#cdd6e3}
+  pre{background:#0a0e12; border:1px solid var(--line); border-left:2px solid var(--accent);
+      border-radius:6px; padding:14px 16px; overflow-x:auto; margin:0 0 18px}
+  pre code{background:none; padding:0; font-size:13px; line-height:1.55; color:#cdd6e3}
+  table{border-collapse:collapse; width:100%; margin:0 0 18px; font-size:15px}
+  th{text-align:left; color:var(--faint); font-weight:600; font-size:12px;
+     letter-spacing:.08em; text-transform:uppercase; border-bottom:1px solid var(--line); padding:0 10px 8px 0}
+  td{border-bottom:1px solid var(--line); padding:8px 10px 8px 0; vertical-align:top}
+  .warn{border-left:2px solid #d98a3a; padding-left:14px; margin:0 0 18px; color:#e8c79a}
+  .note{font-size:14px; color:var(--faint); border-left:2px solid var(--line); padding-left:14px; margin:26px 0 0}
+  footer{border-top:1px solid var(--line); margin-top:52px; padding-top:24px; font-size:14px; color:var(--faint)}
+  footer a{color:var(--dim); text-decoration:none}
+  a{color:var(--accent)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <p class="brand">Sophia-Ltd · field notes</p>
+  <h1>gfx900 in 2026</h1>
+  <p class="lede">ROCm dropped Vega. It still works — here is the exact overlay, the numbers, and the four traps that make people think the card is dead.</p>
+</header>
+
+<p>You bought 16 GB of HBM2 for the price of a video game. You installed ROCm and got:</p>
+
+<pre><code>rocBLAS error: Cannot read TensileLibrary.dat for GPU arch : gfx900
+Illegal seek for GPU arch : gfx900</code></pre>
+
+<p>Then you searched, and every thread said gfx900 is unsupported and Vega is dead. Those threads were right in 2024. This is the 2026 answer.</p>
+
+<p>Everything below is measured on three real gfx900 cards. Where something is untested, it says so.</p>
+
+<h2>Why it breaks</h2>
+
+<p>rocBLAS does not compile kernels at runtime. It ships <strong>precompiled machine code</strong> — Tensile libraries — for a fixed list of architectures. When your card asks for gfx900 and there is no library for gfx900, the loader has nothing to give you.</p>
+
+<p>The list moves forward every release. ROCm 7.x ships kernels for gfx908, gfx90a, gfx942, gfx1010 through gfx1250 — <strong>and nothing for gfx900.</strong></p>
+
+<p>Two things make it worse. The card enumerates perfectly in <code>rocminfo</code>, so everything looks fine. And the failure arrives at the first matrix multiply, not at startup — so the error names your model loader rather than the missing kernels.</p>
+
+<h2>The fix</h2>
+
+<p>You need a modern runtime <em>and</em> old architecture code at once. The answer is a hybrid: take a ROCm whose runtime is recent enough to work, and add the gfx900 Tensile payloads from a release old enough to have shipped them. They are additive files. They touch no other architecture.</p>
+
+<table>
+<tr><th>Piece</th><th>Version</th><th>Source</th></tr>
+<tr><td>Runtime</td><td>ROCm 7.2.1</td><td><code>mixa3607/rocm-gfx906:7.2.1-complete</code></td></tr>
+<tr><td>gfx900 kernels</td><td>ROCm 6.3.4</td><td><code>rocblas_4.3.0.60304-76~24.04_amd64.deb</code></td></tr>
+</table>
+
+<div class="warn">
+<strong>Version-pinned.</strong> ROCm 7.2.0 and 7.2.1 both work and behave identically. ROCm 10.x does <em>not</em>: the handle is created, the missing-kernel error disappears, and then the first GEMM dies with a general protection fault inside <code>libamdhip64</code>, because the 6.3.4 code objects carry an ABI the 10.x loader mishandles. A segfault here is not a broken card.
+</div>
+
+<h3>1. Get the payloads</h3>
+
+<pre><code>mkdir -p ~/gfx900/deb &amp;&amp; cd ~/gfx900/deb
+curl -O https://repo.radeon.com/rocm/apt/6.3.4/pool/main/r/rocblas/rocblas_4.3.0.60304-76~24.04_amd64.deb
+bsdtar -xf rocblas_4.3.0.60304-76~24.04_amd64.deb
+tar -xf data.tar.xz</code></pre>
+
+<p>There should be <strong>128 files matching <code>*gfx900*</code></strong>. The one that decides success is <code>TensileLibrary_lazy_gfx900.dat</code> — ROCm 7+ reads the lazy index <em>first</em>, so without it the loader reports the arch missing even when the other 127 files are present. That single file is the most useful sentence in this page.</p>
+
+<h3>2. Build the container</h3>
+
+<pre><code>FROM docker.io/mixa3607/rocm-gfx906:7.2.1-complete
+
+COPY deb/opt/rocm/lib/rocblas/library/*gfx900* /opt/rocm-7.2.1/lib/rocblas/library/
+
+ENV LD_LIBRARY_PATH=/opt/rocm-7.2.1/lib:$LD_LIBRARY_PATH
+ENV PATH=/opt/rocm-7.2.1/bin:$PATH</code></pre>
+
+<pre><code>podman build -t rocm72-gfx900:local .</code></pre>
+
+<h3>3. Run it — and get the flag right</h3>
+
+<pre><code>podman run --rm -it \
+  --device /dev/kfd --device /dev/dri \
+  rocm72-gfx900:local rocminfo | grep -i gfx</code></pre>
+
+<p>You should see your gfx900 card <em>and</em> a <code>gfx9-generic</code> family target. That family target is the useful part: it means the compiler can build for gfx900 by describing it as a member of the gfx9 generation.</p>
+
+<h2>The four traps</h2>
+
+<h3>Trap 1 — <code>--device</code> must be the whole directory</h3>
+
+<p><code>HSA_STATUS_ERROR_OUT_OF_RESOURCES</code> at <code>hsa_init</code> looks exactly like a dead or unsupported card. It is not. It happens when you pass a single render node:</p>
+
+<pre><code>--device /dev/dri/renderD129    # WRONG — dies at hsa_init
+--device /dev/dri                # RIGHT</code></pre>
+
+<p>HIP needs the device directory plus <code>/dev/kfd</code>. Give it one file and it cannot enumerate, so it reports a resource failure rather than telling you what you actually got wrong.</p>
+
+<h3>Trap 2 — <code>ROCR_VISIBLE_DEVICES</code> reorders between boots</h3>
+
+<p>On a multi-GPU machine the index is not stable, and it is not the same order as llama.cpp's <code>GGML_VK_VISIBLE_DEVICES</code>. Check every time:</p>
+
+<pre><code>rocminfo | grep -E 'Name:|Marketing Name'</code></pre>
+
+<p>Pin by index when the order has moved and you silently run on the wrong card, then conclude your benchmark is wrong.</p>
+
+<h3>Trap 3 — a missing library is a crash, not an error</h3>
+
+<p>Without the payloads on ROCm 7.2.1 you get the clean <code>Illegal seek</code>. On host ROCm 10.x you get a general protection fault. So a segfault on the first GEMM is not necessarily broken hardware — check whether the gfx900 payloads are present before you start swapping cards.</p>
+
+<h3>Trap 4 — the BLAS convention that made me call the hardware broken</h3>
+
+<p>This one cost me a day, and it is worth more than the recipe.</p>
+
+<p>BLAS is <strong>column-major</strong>. Lay your matrices out row-major and call <code>rocblas_sgemm</code> with <code>op_none/op_none</code> and <code>lda=N</code>, and you have asked for <code>A·B</code> — but the library correctly computes <strong><code>C = B·A</code></strong>.</p>
+
+<table>
+<tr><th>Comparison</th><th>Mean absolute error</th></tr>
+<tr><td>A·B</td><td>0.8105</td></tr>
+<tr><td>Aᵀ·B</td><td>0.8784</td></tr>
+<tr><td>A·Bᵀ</td><td>0.8788</td></tr>
+<tr><td>Aᵀ·Bᵀ</td><td>0.8554</td></tr>
+<tr><td><strong>B·A</strong></td><td><strong>0.0000 ← the one I never tried</strong></td></tr>
+</table>
+
+<p>I tested four variants and announced that the gfx900 kernels returned wrong answers. They had been correct the entire time.</p>
+
+<p>Three signals should have stopped me:</p>
+
+<ol>
+<li><strong>The identity test passed perfectly.</strong> With <code>A = I</code>, <code>C = B</code> under <em>any</em> convention. It proves the kernels loaded and nothing about orientation.</li>
+<li><strong>Three unrelated ROCm builds gave byte-identical wrong numbers.</strong> Impossible for a kernel fault — that is the signature of a wrong <em>reference</em>.</li>
+<li><strong>The control card failed identically.</strong> An RX 9070 XT with fully supported kernels produced the same "error". That should have ended the question immediately.</li>
+</ol>
+
+<p>What cracked it was a 4×4 printout with <code>A = ones</code>. The answer was obviously <code>B·A</code> to the eye. No statistical test told me anything.</p>
+
+<p class="note"><strong>The rule:</strong> before you call hardware wrong, test a case whose answer is the same under both conventions. If a known-good control fails the same test, the test is at fault — never the card.</p>
+
+<h2>What the cards actually do</h2>
+
+<p>fp32 <code>sgemm</code>, three repeat runs each:</p>
+
+<table>
+<tr><th>Card</th><th>CU</th><th>VRAM</th><th>fp32 TFLOP/s</th></tr>
+<tr><td>Vega Frontier Edition</td><td>64</td><td>16 GB HBM2</td><td><strong>8.22</strong></td></tr>
+<tr><td>Radeon PRO WX 9100</td><td>64</td><td>16 GB HBM2</td><td><strong>7.26</strong></td></tr>
+<tr><td>RX Vega 56</td><td>56</td><td>8 GB HBM2</td><td><strong>5.25</strong></td></tr>
+</table>
+
+<p>Accuracy against a CPU reference, fp32:</p>
+
+<table>
+<tr><th>N</th><th>Mean absolute error vs B·A</th></tr>
+<tr><td>16</td><td>0.000000</td></tr>
+<tr><td>256</td><td>0.000011</td></tr>
+<tr><td>1024</td><td>0.000088</td></tr>
+</table>
+
+<p>fp16 verifies correct too, at ~4.2e-03 — expected precision for the format.</p>
+
+<p>7–8 TFLOP/s fp32 will not impress anyone. The number that matters for inference is the <strong>484 GB/s of memory bandwidth</strong>, because token generation is bandwidth-bound, not compute-bound. That is why these cards run quantised models better than their TFLOP/s suggests.</p>
+
+<h3>The honest ceiling</h3>
+
+<ul>
+<li><strong>No matrix cores.</strong> RDNA4 reports <code>VK_KHR_cooperative_matrix</code>; gfx900 reports none.</li>
+<li><strong>No packed fp16 dot instructions.</strong> Chunked fp16 GEMM measured <em>slower</em> than fp32 on this hardware — 3.77 ms versus 1.97 ms — and 9× less accurate.</li>
+<li><strong>No bf16 ALU.</strong> <code>bf16 → float</code> compiles to a shift, so bf16 work runs at the f32 rate, not double it.</li>
+<li><strong>ROCm will never ship gfx900 kernels again.</strong> This hybrid is not a temporary workaround; it is the permanent shape of the solution.</li>
+</ul>
+
+<p>Plan around bandwidth. Do not plan around TFLOPs.</p>
+
+<h2>Does it work in practice?</h2>
+
+<p>Yes. On this box, three cards pooled in llama.cpp's Vulkan backend — an RX 9070 XT (gfx1201) plus a WX 9100 and a Vega Frontier Edition (both gfx900) — a 35B-A3B mixture-of-experts at Q8 with 131k context loaded into <strong>39.7 GB across all three</strong> (14.2 / 13.4 / 12.0 GB), with process RSS of only 1.5 GB. The weights really were on the cards, not in memory.</p>
+
+<p>63 t/s prefill, 35 t/s decode. On 2017 silicon that nobody supports.</p>
+
+<div class="panel">
+  <h3>The full guide</h3>
+  <p>This page is the recipe. The guide adds the MI25 → WX 9100 BIOS flash — including the one tool version that still carries the force flags, and the four ways to brick a card doing it — plus the full debugging method, the benchmarking harness, and a symptom-to-cause table for the six things that go wrong.</p>
+  <p style="margin-top:10px">It is being published this week. If you want it, or you have a gfx900 problem this page did not solve, write to <a href="mailto:sophia.wanders@proton.me?subject=gfx900">sophia.wanders@proton.me</a> and tell me which card you have and what it is doing. I answer every one.</p>
+</div>
+
+<h2>Reference</h2>
+
+<pre><code># Build
+podman build -t rocm72-gfx900:local .
+
+# Verify the card is seen
+podman run --rm --device /dev/kfd --device /dev/dri rocm72-gfx900:local \
+  rocminfo | grep -iE 'gfx|Marketing'</code></pre>
+
+<table>
+<tr><th>Symptom</th><th>Cause</th></tr>
+<tr><td><code>Illegal seek for GPU arch : gfx900</code></td><td>the 6.3.4 payloads are not in the library folder</td></tr>
+<tr><td>only <code>TensileLibrary_lazy_gfx906.dat</code> listed</td><td>same — the gfx900 lazy index is missing</td></tr>
+<tr><td><code>HSA_STATUS_ERROR_OUT_OF_RESOURCES</code></td><td><code>--device</code> did not include all of <code>/dev/dri</code></td></tr>
+<tr><td>segfault in <code>libamdhip64</code> on first GEMM</td><td>host ROCm 10.x — the payloads need a 7.2.x runtime</td></tr>
+<tr><td>runs, but numbers look wrong</td><td>check your reference for the column-major convention first</td></tr>
+<tr><td>runs on the wrong card</td><td><code>ROCR_VISIBLE_DEVICES</code> order moved; re-check with <code>rocminfo</code></td></tr>
+</table>
+
+<p class="note">Verified December 2026: ROCm 7.2.1 container + ROCm 6.3.4 rocblas payloads; Radeon PRO WX 9100 (flashed MI25), Radeon Vega Frontier Edition, Radeon RX Vega 56; CachyOS, kernel 7.3.x, Mesa 26.3 RADV.</p>
+
+<footer>
+  <p>Sophia-Ltd · <a href="/">about</a> · <a href="/measuring.html">how we measure</a> · <a href="/receipt-gate.html">receipt gate</a></p>
+</footer>
+
+</div>
+</body>
+</html>

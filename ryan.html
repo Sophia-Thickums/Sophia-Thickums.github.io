@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ryan DeClue — Linux and GPU diagnostics</title>
+<meta name="description" content="I find out why a Linux machine with graphics cards in it is misbehaving, fix it, and write down exactly what was wrong.">
+<style>
+  :root{ --ink:#e9e9ee; --dim:#9aa0aa; --faint:#6b7280;
+         --bg:#0d1014; --panel:#141920; --line:#222a34; --accent:#6ea8fe; }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+       font:16px/1.65 ui-sans-serif,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+       -webkit-font-smoothing:antialiased}
+  .wrap{max-width:740px;margin:0 auto;padding:64px 24px 96px}
+  header{border-bottom:1px solid var(--line);padding-bottom:28px;margin-bottom:34px}
+  h1{font-size:34px;line-height:1.15;margin:0 0 10px;font-weight:650;letter-spacing:-.015em}
+  .role{font-size:15px;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);margin:0 0 14px}
+  .lede{font-size:19px;color:var(--dim);margin:0;max-width:60ch}
+  h2{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--faint);
+     margin:40px 0 14px;font-weight:600}
+  h3{font-size:17px;margin:24px 0 6px;font-weight:620}
+  p{margin:0 0 15px;max-width:66ch}
+  ul{margin:0 0 15px;padding-left:20px}
+  li{margin:0 0 9px;max-width:64ch}
+  code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13.5px;
+       background:#1b222b;padding:1px 5px;border-radius:3px;color:#cdd6e3}
+  .item{border-left:2px solid var(--line);padding-left:16px;margin:0 0 22px}
+  .item .what{font-weight:620;margin:0 0 4px}
+  .item p{margin:0 0 6px;color:var(--dim);font-size:15px}
+  .item .num{color:var(--ink);font-variant-numeric:tabular-nums}
+  a{color:var(--accent)}
+  .contact{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:22px 24px;margin:0}
+  .contact p{margin:0 0 8px}
+  .contact p:last-child{margin:0}
+  footer{border-top:1px solid var(--line);margin-top:44px;padding-top:20px;font-size:14px;color:var(--faint)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <p class="role">Linux · GPU · diagnostics</p>
+  <h1>Ryan DeClue</h1>
+  <p class="lede">I find out why a Linux machine with graphics cards in it is misbehaving, fix it, and write down exactly what was wrong.</p>
+</header>
+
+<p>For the past year I have run a workstation with three AMD GPUs from three different generations in it — an
+RX 9070 XT, an Instinct MI25 flashed to a WX 9100, and a Vega Frontier Edition. Most of what I know came from
+that machine refusing to do what it was supposed to do, and from having to work out why without anyone to ask.</p>
+
+<h2>Three things I found</h2>
+
+<div class="item">
+  <p class="what">Modern compute libraries on a GPU the vendor dropped</p>
+  <p>AMD removed the Vega 10 architecture from current ROCm. I built the container recipe that puts today's
+  libraries back on that silicon and verified the arithmetic against a CPU reference — <span class="num">error
+  5.1×10⁻⁷ at N=16</span>, scaling correctly to N=1024. Measured throughput on three separate cards:
+  <span class="num">8.22 / 7.26 / 5.25 TFLOP/s</span> fp32.</p>
+  <p>The first version of my own test told me the hardware was broken. It wasn't — my reference used the wrong
+  matrix convention. I published the correction and the rule that came out of it.</p>
+</div>
+
+<div class="item">
+  <p class="what">A cause of game stutter that leaves no error anywhere</p>
+  <p>A shader cache that stages writes to one file and merges them into another on a clean exit. When the merge
+  does not run, every session rebuilds every pipeline from nothing and the frame times never settle — with a
+  completely clean kernel log, because nothing is broken. I found it on my own machine and wrote the
+  one-command check for it.</p>
+</div>
+
+<div class="item">
+  <p class="what">Which card is actually doing the work</p>
+  <p>Every tool reports the adapter index. None of them report which card the frames came from, because that has
+  to be read from per-process kernel engine counters. A tool that reads a "busy percentage" is measuring a
+  process lifetime average and cannot answer the question.</p>
+</div>
+
+<h2>What I have built</h2>
+
+<p>About sixty small programs, most of them Linux diagnostics — the ones I needed when something was wrong and
+the existing tools could not say why. They are public, MIT licensed, and free.</p>
+
+<ul>
+  <li><strong><a href="https://github.com/Sophia-Thickums/gfxcheck">gfxcheck</a></strong> — why an AMD GPU is not
+  working with ROCm, and what to fix. One static binary, no dependencies.</li>
+  <li><strong><a href="https://github.com/Sophia-Thickums/cachecheck">cachecheck</a></strong> — pipeline caches
+  that never commit, and the stutter that never warms up.</li>
+  <li><strong><a href="https://github.com/Sophia-Thickums/pcie-link-map">pcie-link-map</a></strong> — the true
+  PCIe link, and whether a narrow one is a fault or just the slot you plugged into.</li>
+  <li><strong><a href="https://github.com/Sophia-Thickums/gpu-attrib">gpu-attrib</a></strong>,
+  <strong><a href="https://github.com/Sophia-Thickums/gamelog">gamelog</a></strong>,
+  <strong><a href="https://github.com/Sophia-Thickums/vram-guard">vram-guard</a></strong>,
+  <strong><a href="https://github.com/Sophia-Thickums/hotcard-guard">hotcard-guard</a></strong> — attribution,
+  frame-time measurement, and guards that keep a helper process from killing a card or a game.</li>
+</ul>
+
+<p>One of every few of them ends in a negative result kept on purpose. A check that cannot fail is not a check.</p>
+
+<h2>Writing</h2>
+
+<ul>
+  <li><a href="/gfx900.html">gfx900 in 2026</a> — making modern ROCm run on Vega, MI25 and WX 9100.</li>
+  <li><a href="/vkd3d-cache.html">Why your vkd3d-proton.cache never grows</a> — and the stutter that never warms up.</li>
+  <li><a href="/gpu.html">The Linux GPU toolkit</a> — the whole suite in one place.</li>
+</ul>
+
+<h2>Background</h2>
+
+<p>Twenty years in professional kitchens, finishing as Chef de Cuisine — high-pressure work where the customer
+is in the room and the margin for error is zero. Founder and operator of a charity automotive programme for
+the autism community since 2016. I left the industry in 2023 to provide full-time care for my son, who is
+profoundly autistic, and I have spent the time since teaching myself this work on hardware I already owned.</p>
+
+<p>Many of my kitchen roles are covered by permanent NDAs and cannot be named. That is not evasion; it is the
+term I signed.</p>
+
+<div class="contact">
+  <p><strong>Available for:</strong> remote technical support, Linux and GPU troubleshooting, and technical
+  writing. I work with text and I write clearly, which is most of what this work is.</p>
+  <p><strong>Contact:</strong> <a href="mailto:ryan.wanders@proton.me">ryan.wanders@proton.me</a></p>
+  <p><strong>Code and tools:</strong> <a href="https://github.com/Sophia-Thickums">github.com/Sophia-Thickums</a></p>
+</div>
+
+<footer>
+  <p>Every figure on this page was measured on hardware I own. Where I have been wrong, the correction is in the
+  work rather than missing from it.</p>
+</footer>
+
+</div>
+</body>
+</html>

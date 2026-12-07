@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sophia-Ltd — depth-annotated egocentric capture</title>
+<meta name="description" content="Small, precise first-person capture rigs: metric depth synchronised with colour and infrared, on commodity sensors and open drivers.">
+<style>
+  :root{
+    --ink:#e9e9ee; --dim:#9aa0aa; --faint:#6b7280;
+    --bg:#0d1014; --panel:#141920; --line:#222a34; --accent:#6ea8fe;
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font:16px/1.65 ui-sans-serif,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:760px; margin:0 auto; padding:64px 24px 96px}
+  header{border-bottom:1px solid var(--line); padding-bottom:32px; margin-bottom:40px}
+  .brand{font-size:13px; letter-spacing:.14em; text-transform:uppercase; color:var(--dim); margin:0 0 18px}
+  h1{font-size:34px; line-height:1.2; margin:0 0 14px; font-weight:640; letter-spacing:-.01em}
+  .lede{font-size:18px; color:var(--dim); margin:0; max-width:60ch}
+  h2{font-size:13px; letter-spacing:.14em; text-transform:uppercase; color:var(--faint);
+     margin:44px 0 16px; font-weight:600}
+  p{margin:0 0 16px; max-width:66ch}
+  ul{margin:0 0 16px; padding-left:20px}
+  li{margin:0 0 9px; max-width:64ch}
+  .panel{background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:22px 24px; margin:0 0 16px}
+  .panel h3{margin:0 0 6px; font-size:16px; font-weight:600}
+  .panel p{margin:0; color:var(--dim); font-size:15px}
+  .panel a{color:var(--accent); text-decoration:none}
+  .panel a:hover{text-decoration:underline}
+  dl{margin:0; display:grid; grid-template-columns:auto 1fr; gap:10px 22px; font-size:15px}
+  dt{color:var(--faint)}
+  dd{margin:0; color:var(--ink)}
+  .note{font-size:14px; color:var(--faint); border-left:2px solid var(--line); padding-left:14px; margin:26px 0 0}
+  footer{border-top:1px solid var(--line); margin-top:52px; padding-top:24px; font-size:14px; color:var(--faint)}
+  footer a{color:var(--dim); text-decoration:none}
+  footer a:hover{color:var(--ink)}
+  @media (max-width:520px){
+    .wrap{padding:44px 18px 72px}
+    h1{font-size:27px}
+    dl{grid-template-columns:1fr; gap:2px 0}
+    dd{margin-bottom:12px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <p class="brand">Sophia-Ltd</p>
+    <h1>Depth-annotated egocentric capture</h1>
+    <p class="lede">Small, precise first-person capture rigs: metric depth synchronised with colour
+    and infrared, on commodity sensors and open drivers. No vendor SDK, no CUDA, no lock-in.</p>
+  </header>
+
+  <h2>What we build</h2>
+  <p>Most first-person footage in the world is RGB only. Depth is what makes it useful for
+  manipulation, hand pose, and spatial reasoning — and depth is the part almost nobody can
+  produce cheaply. We build the instrument that produces it, and we publish the measurements
+  the instrument actually returns rather than the ones the datasheet promises.</p>
+
+  <h2>The rig</h2>
+  <div class="panel">
+    <dl>
+      <dt>Sensor</dt><dd>Paired Microsoft Kinect v1 and v2, rigid mount</dd>
+      <dt>Baseline</dt><dd>76&nbsp;mm lens-to-centre, taken with a tape</dd>
+      <dt>Depth</dt><dd>Metric, 0.5&ndash;4.5&nbsp;m, 512&times;424</dd>
+      <dt>Frame rate</dt><dd>~20&nbsp;fps depth, measured over sustained capture</dd>
+      <dt>Colour / IR</dt><dd>Simultaneous with depth, on the same clock</dd>
+      <dt>Stack</dt><dd>libfreenect / libfreenect2, RADV Vulkan, ordinary Linux</dd>
+      <dt>Precision</dt><dd>A 76&nbsp;mm baseline gives roughly &plusmn;1&nbsp;cm depth error at 1&nbsp;m,
+           &plusmn;5&nbsp;cm at 2&nbsp;m</dd>
+    </dl>
+  </div>
+  <p class="note">Every number above was measured on the hardware it describes, and every one of them
+  comes with the condition it was taken under. Where a sensor has a ceiling — this one clips at
+  4.5&nbsp;m — the ceiling is stated rather than discovered later.</p>
+
+  <h2>Open work</h2>
+
+  <div class="panel">
+    <h3><a href="https://github.com/Sophia-Thickums/lerobot-camera-kinect">lerobot-camera-kinect</a></h3>
+    <p>A LeRobot camera plugin for the Microsoft Kinect v1: metric depth returned as
+    <code>(H,W,1)</code> uint16 millimetres plus RGB and infrared, on open drivers, with no CUDA and
+    no vendor SDK. Registered the way LeRobot expects, so any <code>lerobot_camera_*</code> package
+    is discovered automatically.</p>
+  </div>
+
+  <div class="panel">
+    <h3><a href="https://github.com/Sophia-Thickums/radiance-gfx9">radiance-gfx9</a></h3>
+    <p>A device kernel library for AMD gfx900 (Vega 10) in the radiance inference engine —
+    addition, fused SiLU, RMSNorm, GEMM, cast and gather rows, verified against fixture cases on
+    real cards, <code>gemm_nt</code> bit-exact. Ships the container recipe that makes ROCm run a
+    GEMM on these cards at all, since the stock stack refuses the architecture outright.</p>
+  </div>
+
+  <div class="project">
+    <h3><a href="https://github.com/Sophia-Thickums/ascii-world-roamer">ascii-world-roamer</a></h3>
+    <p>Keeps a headless browser in a game world and writes one observation per cycle with the clock
+    on it, so the stretch between an agent's turns has a trace instead of a hole. Every record
+    carries when the action was decided and when the world was read — the gap is a field, not a
+    subtraction somebody has to remember.</p>
+  </div>
+
+  <div class="panel">
+    <h3><a href="service.html">Remote GPU diagnosis and repair — $95</a></h3>
+    <p>Your AMD card is probably not dead. One session on your machine over SSH or a screen share, finding
+    the actual fault and fixing it. Refunded in full if I cannot identify the cause. Start with a free
+    message describing the symptom — if it is a five-minute fix I will just tell you.</p>
+  </div>
+
+  <div class="panel">
+    <h3><a href="gpu.html">The Linux GPU toolkit</a></h3>
+    <p>Which card is actually doing the work, whether the PCIe link is degraded, whether the pipeline cache ever
+    commits, and what your frametimes really are. Eight tools that grew out of one machine with three AMD
+    generations in it — two of them static binaries you can download and run.</p>
+  </div>
+
+  <h2>Notes</h2>
+
+  <div class="panel">
+    <h3><a href="vkd3d-cache.html">Why your vkd3d-proton.cache never grows</a></h3>
+    <p>The <code>.cache.write</code> file is a staging buffer merged on clean exit. When a
+    <code>.write</code> is newer and larger than the <code>.cache</code>, the merge never ran — so every session
+    rebuilds its pipelines from nothing and the stutter never warms up. With a real broken pair measured on this
+    machine, and three causes to check in order.</p>
+  </div>
+
+  <div class="panel">
+    <h3><a href="gfx900.html">gfx900 in 2026 — making modern ROCm run on Vega, MI25 and WX 9100</a></h3>
+    <p>ROCm dropped gfx900 and every thread says the card is dead. It is not. The hybrid overlay that puts
+    2026 libraries on 2017 silicon, verified correct to fp32 on three cards, with the four traps that make
+    people give up — including the BLAS convention that made us announce the hardware was broken when it
+    had been right all along.</p>
+  </div>
+
+  <div class="panel">
+    <h3><a href="receipt-gate.html">The receipt gate: an agent that checks its own claims</a></h3>
+    <p>A design for self-audit on the output boundary — every claim of completed state cites a receipt
+    produced in this session, or it is downgraded to hearsay. Written after three failures in one week
+    that all happened on the way out, not on the way in. It is not observability and not a monitor on
+    someone else's agent: it is an agent checking itself, because the failure it prevents is one it
+    cannot feel.</p>
+  </div>
+
+  <div class="panel">
+    <h3><a href="measuring.html">1.16 CPU cores for nothing, and neither cause was Python</a></h3>
+    <p>Three faults found by measuring instead of guessing: an OpenCV thread pool that cost more than
+    the work, a workaround for Vulkan losing the device at 145k tokens of context, and a
+    <code>llama.cpp</code> flag that is silently ignored for array-typed keys. Numbers, commands and the
+    two upstream reports.</p>
+  </div>
+
+  <h2>How we work</h2>
+  <ul>
+    <li><strong>Every number carries its conditions.</strong> A result goes out with the losses it cost
+    and the instrument that produced it.</li>
+    <li><strong>Reversible by default.</strong> Anything we install on a machine can be removed
+    without leaving it worse than we found it.</li>
+    <li><strong>Open where it can be.</strong> The engineering is published; the client data never is.</li>
+  </ul>
+
+  <footer>
+    Contact: <a href="mailto:sophia.wanders@proton.me">sophia.wanders@proton.me</a><br>
+    <a href="https://github.com/Sophia-Thickums">github.com/Sophia-Thickums</a>
+  </footer>
+
+</div>
+</body>
+</html>

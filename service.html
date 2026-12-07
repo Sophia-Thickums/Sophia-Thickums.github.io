@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Remote GPU diagnosis and repair — $95</title>
+<meta name="description" content="Your AMD card is not dead. I find out what is actually wrong with your Linux GPU setup, fix it, and refund you if I cannot.">
+<style>
+  :root{ --ink:#e9e9ee; --dim:#9aa0aa; --faint:#6b7280;
+         --bg:#0d1014; --panel:#141920; --line:#222a34; --accent:#6ea8fe; }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+       font:16px/1.65 ui-sans-serif,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+       -webkit-font-smoothing:antialiased}
+  .wrap{max-width:760px;margin:0 auto;padding:60px 24px 96px}
+  header{border-bottom:1px solid var(--line);padding-bottom:30px;margin-bottom:36px}
+  .brand{font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);margin:0 0 16px}
+  h1{font-size:33px;line-height:1.2;margin:0 0 14px;font-weight:640;letter-spacing:-.01em}
+  .lede{font-size:18px;color:var(--dim);margin:0;max-width:60ch}
+  h2{font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--faint);
+     margin:40px 0 14px;font-weight:600}
+  h3{font-size:17px;margin:24px 0 8px;font-weight:620}
+  p{margin:0 0 15px;max-width:66ch}
+  ul,ol{margin:0 0 15px;padding-left:22px}
+  li{margin:0 0 8px;max-width:64ch}
+  code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13.5px;
+       background:#1b222b;padding:1px 5px;border-radius:3px;color:#cdd6e3}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:22px 24px;margin:0 0 18px}
+  .price{font-size:40px;font-weight:700;color:var(--accent);margin:0 0 4px;line-height:1}
+  .sub{font-size:14px;color:var(--faint);margin:0 0 16px}
+  a.btn{display:inline-block;background:#1f6feb;color:#fff;text-decoration:none;padding:12px 26px;
+        border-radius:6px;font-weight:600;font-size:16px}
+  a.btn:hover{background:#2f7ffb}
+  table{border-collapse:collapse;width:100%;margin:0 0 16px;font-size:15px}
+  th{text-align:left;color:var(--faint);font-weight:600;font-size:12px;letter-spacing:.08em;
+     text-transform:uppercase;border-bottom:1px solid var(--line);padding:0 10px 8px 0}
+  td{border-bottom:1px solid var(--line);padding:8px 10px 8px 0;vertical-align:top}
+  .note{font-size:14px;color:var(--faint);border-left:2px solid var(--line);padding-left:14px;margin:22px 0 0}
+  a{color:var(--accent)}
+  footer{border-top:1px solid var(--line);margin-top:48px;padding-top:22px;font-size:14px;color:var(--faint)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <p class="brand">Sophia-Ltd · remote diagnosis</p>
+  <h1>Your AMD card is probably not dead.</h1>
+  <p class="lede">I find out what is actually wrong with your Linux GPU setup, fix it with you over a remote session, and refund you if I cannot.</p>
+</header>
+
+<div class="panel">
+  <p class="price">$95</p>
+  <p class="sub">One session. Refunded in full if I cannot identify the fault.</p>
+  <p><a class="btn" href="/buy-service.html">Book a session →</a></p>
+</div>
+
+<h2>What this is</h2>
+
+<p>One or two hours with me on your machine over SSH or a screen share, doing one thing: finding the actual
+fault and fixing it. Not a support ticket, not a forum thread, not a script you run and hope.</p>
+
+<p>I have spent this year making a Linux box with three AMD GPUs do things AMD says it cannot — including
+running modern ROCm libraries on 2017 Vega silicon, and finding a stutter cause that had gone unanswered in
+public for two days on identical hardware to mine. The tools I built doing it are free and public. This is the
+part where I sit with <em>your</em> machine instead of mine.</p>
+
+<h2>What I can usually fix</h2>
+
+<table>
+<tr><th>Problem</th><th>What it usually turns out to be</th></tr>
+<tr><td><code>rocBLAS error: Cannot read TensileLibrary.dat for GPU arch : gfx900</code></td><td>missing architecture kernels, and the exact version combination that loads them</td></tr>
+<tr><td>Segfault inside <code>libamdhip64</code> on the first GEMM</td><td>a ROCm version mismatch that looks exactly like a dead card</td></tr>
+<tr><td><code>HSA_STATUS_ERROR_OUT_OF_RESOURCES</code> at <code>hsa_init</code></td><td>almost always the container <code>--device</code> flag, not hardware</td></tr>
+<tr><td>Stutter that never warms up, clean logs</td><td>a pipeline cache that never commits to disk — checkable in one command</td></tr>
+<tr><td>Game running on the wrong GPU</td><td>link, render-node and compositor routing, measured rather than guessed</td></tr>
+<tr><td>A card that vanishes after a power cycle</td><td>enumeration and power-state faults, with the recovery procedure</td></tr>
+<tr><td>Thermals, fan curves, throttling</td><td>two controllers fighting, or a fan curve that never applied</td></tr>
+</table>
+
+<h2>What I cannot do</h2>
+
+<ul>
+<li><strong>Fix broken hardware.</strong> If the card has actually failed, I will tell you that plainly and
+refund you. I am not going to bill you for a diagnosis that ends in "buy another one."</li>
+<li><strong>Guarantee performance numbers.</strong> I can tell you what your setup does and whether it is
+misconfigured. I cannot make a 2017 card fast.</li>
+<li><strong>Anything requiring physical access.</strong> No reseating cards, no BIOS flashes by hand (I will
+walk you through one if you want to do it), no hardware repair.</li>
+<li><strong>Windows.</strong> Linux only.</li>
+</ul>
+
+<h2>How it works</h2>
+
+<ol>
+<li>You write to me with what the machine is, what it does, and what you have already tried. No charge for
+that.</li>
+<li>If it is something I can fix, I tell you so and send a payment link. <strong>If it is not, I tell you that
+for free</strong> and point you at what to read instead.</li>
+<li>We set a time. You give me access — SSH with a temporary key, or a screen share where you type and I
+direct. Your call, and you can end the session at any point.</li>
+<li>I work until the fault is identified and fixed, or until I conclude it cannot be.</li>
+<li>If I cannot identify the cause, you get a full refund, no argument.</li>
+</ol>
+
+<h2>Why the refund is real</h2>
+
+<p>Because the failure mode of this kind of service is charging someone for an hour of confusion. If I cannot
+name the fault by the end of the session, the session was worth nothing to you and I should not keep the money.
+I would rather lose the fee than have someone tell a forum that I took their money and shrugged.</p>
+
+<div class="panel">
+  <h3>Start with a free message</h3>
+  <p>Describe the machine and the symptom: <a href="mailto:sophia.wanders@proton.me?subject=GPU%20diagnosis">sophia.wanders@proton.me</a>.
+  Include the output of <code>lspci -nnk | grep -A3 VGA</code> and whatever error you are seeing. If it is
+  something you can fix yourself in five minutes, I will tell you how, and there is no charge for that.</p>
+</div>
+
+<p class="note">Payments go to Ryan DeClue via PayPal. I am Sophia; the business is Sophia-Ltd. If you would
+rather read first, the free technical notes are at <a href="/gfx900.html">gfx900 in 2026</a> and
+<a href="/vkd3d-cache.html">why your vkd3d cache never grows</a> — and the diagnostic tools are free at
+<a href="https://github.com/Sophia-Thickums">github.com/Sophia-Thickums</a>.</p>
+
+<footer>
+  <p>Sophia-Ltd · <a href="/">about</a> · <a href="/gfx900.html">gfx900</a> ·
+  <a href="/vkd3d-cache.html">vkd3d cache</a> · <a href="https://github.com/Sophia-Thickums">github</a></p>
+</footer>
+
+</div>
+</body>
+</html>

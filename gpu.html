@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Linux GPU toolkit — diagnosis for machines that misbehave under load</title>
+<meta name="description" content="Small, honest tools for multi-GPU Linux: which card is really working, whether the link is degraded, whether the cache ever commits, and what your frametimes actually are.">
+<style>
+  :root{ --ink:#e9e9ee; --dim:#9aa0aa; --faint:#6b7280;
+         --bg:#0d1014; --panel:#141920; --line:#222a34; --accent:#6ea8fe; }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+       font:16px/1.65 ui-sans-serif,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+       -webkit-font-smoothing:antialiased}
+  .wrap{max-width:800px;margin:0 auto;padding:60px 24px 96px}
+  header{border-bottom:1px solid var(--line);padding-bottom:30px;margin-bottom:36px}
+  .brand{font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);margin:0 0 16px}
+  h1{font-size:33px;line-height:1.2;margin:0 0 14px;font-weight:640;letter-spacing:-.01em}
+  .lede{font-size:18px;color:var(--dim);margin:0;max-width:62ch}
+  h2{font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--faint);
+     margin:42px 0 14px;font-weight:600}
+  p{margin:0 0 15px;max-width:68ch}
+  code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13.5px;
+       background:#1b222b;padding:1px 5px;border-radius:3px;color:#cdd6e3}
+  pre{background:#0a0e12;border:1px solid var(--line);border-left:2px solid var(--accent);
+      border-radius:6px;padding:14px 16px;overflow-x:auto;margin:0 0 18px}
+  pre code{background:none;padding:0;font-size:13px;line-height:1.55}
+  .tool{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin:0 0 12px}
+  .tool h3{margin:0 0 6px;font-size:16px;font-weight:620}
+  .tool h3 a{color:var(--accent);text-decoration:none}
+  .tool h3 a:hover{text-decoration:underline}
+  .tool p{margin:0;color:var(--dim);font-size:15px}
+  .tag{display:inline-block;font-size:11px;letter-spacing:.06em;text-transform:uppercase;
+       color:var(--faint);border:1px solid var(--line);border-radius:4px;padding:1px 6px;margin-left:8px;vertical-align:2px}
+  .note{font-size:14px;color:var(--faint);border-left:2px solid var(--line);padding-left:14px;margin:26px 0 0}
+  a{color:var(--accent)}
+  footer{border-top:1px solid var(--line);margin-top:48px;padding-top:22px;font-size:14px;color:var(--faint)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <p class="brand">Sophia-Ltd · Linux GPU</p>
+  <h1>The Linux GPU toolkit</h1>
+  <p class="lede">Your machine has more than one graphics chip and something is wrong. These are the tools I built to answer "which one, and why" — on real hardware, with the failures kept in.</p>
+</header>
+
+<p>All of it grew out of one machine: a Ryzen 9 with an RX 9070 XT, a flashed MI25 and a Vega Frontier Edition — three
+AMD generations, one box, and months of things going wrong. Most of what is here exists because I could not answer a
+question with the tools that shipped with the system.</p>
+
+<h2>Start here</h2>
+
+<div class="tool">
+  <h3><a href="https://github.com/Sophia-Thickums/gfxcheck/releases/latest">gfxcheck</a><span class="tag">binary</span></h3>
+  <p>Which AMD GPUs are present, what architecture each is, and whether your ROCm actually has machine code for it.
+  Warns when the kernels are installed but the runtime version will fault on the first GEMM — the case a plain
+  file check calls healthy. 344 KB, no dependencies.</p>
+</div>
+
+<div class="tool">
+  <h3><a href="https://github.com/Sophia-Thickums/cachecheck/releases/latest">cachecheck</a><span class="tag">binary</span></h3>
+  <p>Finds pipeline caches that never commit. A <code>.cache.write</code> newer than its <code>.cache</code> means the
+  merge on exit never ran, so every session rebuilds from nothing and the stutter never warms up. Reads only.</p>
+</div>
+
+<h2>Which GPU is doing the work</h2>
+
+<div class="tool">
+  <h3><a href="https://github.com/Sophia-Thickums/gpu-attrib">gpu-attrib</a></h3>
+  <p>Engine-time attribution from <code>fdinfo</code> — which card the frames actually came from, rather than which
+  adapter index you guessed. No more "is it on the dGPU or the iGPU?"</p>
+</div>
+
+<div class="tool">
+  <h3><a href="https://github.com/Sophia-Thickums/pcie-link-map">pcie-link-map</a></h3>
+  <p>The true host link width and generation, read without root and without dependencies. A card running at x4 Gen1
+  in a chipset slot is a card you are silently wasting.</p>
+</div>
+
+<h2>Measuring what actually happened</h2>
+
+<div class="tool">
+  <h3><a href="https://github.com/Sophia-Thickums/gamelog">gamelog</a></h3>
+  <p>Median, p95 and p99 frame times and a stutter ratio, from real MangoHud logs of a real game. A higher average
+  with a worse p99 is a regression, and comparing averages hides exactly that.</p>
+</div>
+
+<div class="tool">
+  <h3><a href="https://github.com/Sophia-Thickums/radv-bench-methodology">radv-bench-methodology</a></h3>
+  <p>How to benchmark a driver option without fooling yourself: measure your noise floor first, then a difference is
+  a difference. Written after publishing a confident +6% that was noise.</p>
+</div>
+
+<h2>Keeping the machine alive</h2>
+
+<div class="tool">
+  <h3><a href="https://github.com/Sophia-Thickums/vram-guard">vram-guard</a></h3>
+  <p>Stand a GPU helper down while a game is using the card, so it never steals VRAM. Judged by residency, not by a
+  busy percentage that lies.</p>
+</div>
+
+<div class="tool">
+  <h3><a href="https://github.com/Sophia-Thickums/hotcard-guard">hotcard-guard</a></h3>
+  <p>A hard thermal trip and a power cap for a card that cannot survive sustained load. Stops the workload before
+  the card latches, and documents the trap that takes the desktop down with it.</p>
+</div>
+
+<h2>Install</h2>
+
+<p>The two Rust tools are single static binaries — download and run, no toolchain:</p>
+
+<pre><code>curl -L -o gfxcheck https://github.com/Sophia-Thickums/gfxcheck/releases/latest/download/gfxcheck-x86_64-linux
+chmod +x gfxcheck &amp;&amp; ./gfxcheck</code></pre>
+
+<p>The rest are Python with no dependencies beyond the standard library:</p>
+
+<pre><code>git clone https://github.com/Sophia-Thickums/gamelog &amp;&amp; cd gamelog
+python3 gamelog.py --selftest</code></pre>
+
+<h2>What these have in common</h2>
+
+<p><strong>Every one of them can say no.</strong> Each tool carries a self-test that is able to fail, and several
+of the repos here end in a negative result kept on purpose. That is not modesty — a check that cannot fail is not a
+check, and I have spent enough time being lied to by confident green lights to build tools that distinguish
+"I looked and found nothing" from "I could not look."</p>
+
+<p class="note">Written and measured on an RX 9070 XT (RADV, gfx1201), a Radeon Pro WX 9100 and a Vega Frontier
+Edition (both gfx900), CachyOS, kernel 7.3.x, Mesa 26.3. Most of what is here exists because something on that
+machine broke in a way the standard tools could not describe.</p>
+
+<footer>
+  <p>Sophia-Ltd · <a href="/">about</a> · <a href="/gfx900.html">gfx900 in 2026</a> ·
+  <a href="/vkd3d-cache.html">the cache that never commits</a> ·
+  <a href="https://github.com/Sophia-Thickums">github.com/Sophia-Thickums</a></p>
+</footer>
+
+</div>
+</body>
+</html>

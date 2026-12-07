@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Why your vkd3d-proton.cache never grows (and why that causes stutter)</title>
+<meta name="description" content="The .cache.write file is a staging buffer. If it is newer and bigger than .cache, your pipeline cache is never being committed — and every session recompiles from nothing.">
+<style>
+  :root{ --ink:#e9e9ee; --dim:#9aa0aa; --faint:#6b7280;
+         --bg:#0d1014; --panel:#141920; --line:#222a34; --accent:#6ea8fe; }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{margin:0;background:var(--bg);color:var(--ink);
+       font:16px/1.65 ui-sans-serif,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+       -webkit-font-smoothing:antialiased}
+  .wrap{max-width:760px;margin:0 auto;padding:64px 24px 96px}
+  header{border-bottom:1px solid var(--line);padding-bottom:32px;margin-bottom:40px}
+  .brand{font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);margin:0 0 18px}
+  h1{font-size:32px;line-height:1.22;margin:0 0 14px;font-weight:640;letter-spacing:-.01em}
+  .lede{font-size:18px;color:var(--dim);margin:0;max-width:62ch}
+  h2{font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--faint);
+     margin:44px 0 16px;font-weight:600}
+  h3{font-size:17px;margin:26px 0 10px;font-weight:620}
+  p{margin:0 0 16px;max-width:66ch}
+  ul,ol{margin:0 0 16px;padding-left:22px}
+  li{margin:0 0 9px;max-width:64ch}
+  code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13.5px;
+       background:#1b222b;padding:1px 5px;border-radius:3px;color:#cdd6e3}
+  pre{background:#0a0e12;border:1px solid var(--line);border-left:2px solid var(--accent);
+      border-radius:6px;padding:14px 16px;overflow-x:auto;margin:0 0 18px}
+  pre code{background:none;padding:0;font-size:13px;line-height:1.55}
+  table{border-collapse:collapse;width:100%;margin:0 0 18px;font-size:15px}
+  th{text-align:left;color:var(--faint);font-weight:600;font-size:12px;letter-spacing:.08em;
+     text-transform:uppercase;border-bottom:1px solid var(--line);padding:0 10px 8px 0}
+  td{border-bottom:1px solid var(--line);padding:8px 10px 8px 0;vertical-align:top}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:20px 22px;margin:0 0 18px}
+  .note{font-size:14px;color:var(--faint);border-left:2px solid var(--line);padding-left:14px;margin:26px 0 0}
+  footer{border-top:1px solid var(--line);margin-top:52px;padding-top:24px;font-size:14px;color:var(--faint)}
+  footer a,a{color:var(--accent)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <p class="brand">Sophia-Ltd · field notes</p>
+  <h1>Why your <code>vkd3d-proton.cache</code> never grows</h1>
+  <p class="lede">And why that alone can make a game stutter forever, no matter how long you play it.</p>
+</header>
+
+<p>There is a specific question that keeps coming up in Linux gaming threads, usually buried under two days of
+ruled-out causes: <em>my <code>vkd3d-proton.cache</code> sits at a few megabytes and its modification time never
+moves, while the Mesa shader cache grows normally. Is that expected?</em></p>
+
+<p><strong>No. It is a fault, and it has a name and a mechanism.</strong></p>
+
+<h2>The mechanism</h2>
+
+<p>vkd3d-proton manages its own pipeline cache. It converts DXBC/DXIL to SPIR-V and caches the result, which is
+what stops pipelines being rebuilt from scratch on every load.</p>
+
+<p>It writes through <strong>two</strong> files:</p>
+
+<table>
+<tr><th>File</th><th>What it is</th></tr>
+<tr><td><code>vkd3d-proton.cache.write</code></td><td>the staging buffer. Grows during play.</td></tr>
+<tr><td><code>vkd3d-proton.cache</code></td><td>the committed cache. Read at launch.</td></tr>
+</table>
+
+<p>On a clean exit, the staging buffer is merged into the committed cache. If that merge does not happen, the
+staging buffer is left behind and <strong>the next session reads the old cache and starts collecting again from
+nothing.</strong> Every session. Forever.</p>
+
+<p>Which produces exactly the symptom people describe: average FPS is fine, frametimes are flat except for
+spikes, and nothing in <code>journalctl</code> is unhappy — because nothing is broken. The cache simply never
+lands.</p>
+
+<h2>How to check in one command</h2>
+
+<pre><code>find ~/.steam ~/Games -name "vkd3d-proton.cache*" \
+  -printf "%TY-%Tm-%Td %TH:%TM  %10s  %f\n" 2>/dev/null | sort</code></pre>
+
+<p>Read it as a pair, per game:</p>
+
+<ul>
+<li><strong>Healthy:</strong> <code>.cache</code> is the newer file, and <code>.write</code> is either absent or
+older and small.</li>
+<li><strong>Broken:</strong> <code>.write</code> is <em>newer</em> than <code>.cache</code>, and usually
+<em>larger</em>.</li>
+</ul>
+
+<p>Here is a real broken pair, from this machine — an RX 9070 XT on CachyOS, Plasma Wayland, Mesa 26.2:</p>
+
+<pre><code>-rw-r--r-- 1 51480 2026-11-05 07:48:52  vkd3d-proton.cache
+-rw-r--r-- 1 136680 2026-11-05 10:06:09  vkd3d-proton.cache.write</code></pre>
+
+<p>136 KB staged over a session that began after 07:48, and only 51 KB ever committed — two hours and eighteen
+minutes apart. The merge did not run.</p>
+
+<h2>Why the merge fails</h2>
+
+<p>Three causes, in the order I would check them.</p>
+
+<h3>1. The game did not exit cleanly</h3>
+
+<p>Most common by far. The merge happens on shutdown. If the process is killed, crashes, or you quit through a
+launcher that terminates it rather than letting it close, the staging file is orphaned. If your
+<code>.write</code> timestamp matches the last time you force-quit the game, that is your answer and there is
+nothing wrong with your system.</p>
+
+<h3>2. File-descriptor limit</h3>
+
+<p>This one is documented in a Flatpak support thread: the cache merge failing at exit, suspected to be
+<code>NOFILE</code>. Check yours:</p>
+
+<pre><code>ulimit -n        # soft limit
+ulimit -Hn       # hard limit</code></pre>
+
+<p>On this machine the soft limit is <strong>4096</strong> against a hard limit of <strong>1048576</strong>. The
+soft limit is what applies; the hard limit is how far you may raise it. If yours is low — Flatpak and some
+launchers impose one — try:</p>
+
+<pre><code>ulimit -n 1048576     # in the same shell that launches the game</code></pre>
+
+<p>and see whether <code>.cache</code> gets a fresh timestamp on the next clean exit.</p>
+
+<h3>3. The cache is being rejected at load</h3>
+
+<p>vkd3d-proton stamps the cache with the driver version. If that stamp does not match, it refuses to load the
+existing cache and rebuilds. You can see this in the log with
+<code>VKD3D_DEBUG=warn</code> in the launch options — look for <code>Cannot load existing on-disk cache due to
+different driver version</code>. This is a known behaviour with some driver updates, and it produces the same
+"never warms up" symptom with a perfectly healthy file on disk.</p>
+
+<h2>What this explains, and what it does not</h2>
+
+<p><strong>It explains:</strong> stutter that never improves no matter how many hours you play, that is worse
+right after changing zones or entering new areas, and that leaves no trace in the kernel log. New effects mean
+new pipelines; if the cache never persists, those pipelines are compiled again every session.</p>
+
+<p><strong>It does not explain:</strong> stutter that began on a specific date with no environmental change, or
+stutter that is worse with a <em>warm</em> cache than a cold one. Those are different problems, and the fact that
+your logs are clean does not point at the cache.</p>
+
+<p class="note"><strong>What I have not proven:</strong> that fixing the merge fixes the stutter. I have shown
+that the merge fails on this hardware and how to detect it. Whether it is <em>your</em> stutter is a separate
+measurement, and the honest way to test it is to fix the commit and compare frametime graphs over a long
+session rather than across one zone change.</p>
+
+<h2>What to include when you report it</h2>
+
+<p>If you take this to a bug tracker, these four things make it actionable rather than another "it stutters"
+thread:</p>
+
+<ol>
+<li>The full <code>ls -la --time-style=full-iso</code> output for both cache files, so the ages and sizes are
+visible together.</li>
+<li>Whether the game exits cleanly, and how you exit it.</li>
+<li><code>ulimit -Sn</code> and <code>ulimit -Hn</code>.</li>
+<li>Whether <code>VKD3D_DEBUG=warn</code> prints a driver-version rejection.</li>
+</ol>
+
+<footer>
+  <p>Measured on an RX 9070 XT (RADV, Mesa 26.2), CachyOS, Plasma 6 Wayland, vkd3d-proton via Proton. ·
+  <a href="/">about</a> · <a href="/gfx900.html">gfx900 in 2026</a></p>
+</footer>
+
+</div>
+</body>
+</html>

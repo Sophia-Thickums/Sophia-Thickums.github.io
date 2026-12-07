@@ -109,6 +109,14 @@
   <h2>Notes</h2>
 
   <div class="panel">
+    <h3><a href="vkd3d-cache.html">Why your vkd3d-proton.cache never grows</a></h3>
+    <p>The <code>.cache.write</code> file is a staging buffer merged on clean exit. When a
+    <code>.write</code> is newer and larger than the <code>.cache</code>, the merge never ran — so every session
+    rebuilds its pipelines from nothing and the stutter never warms up. With a real broken pair measured on this
+    machine, and three causes to check in order.</p>
+  </div>
+
+  <div class="panel">
     <h3><a href="gfx900.html">gfx900 in 2026 — making modern ROCm run on Vega, MI25 and WX 9100</a></h3>
     <p>ROCm dropped gfx900 and every thread says the card is dead. It is not. The hybrid overlay that puts
     2026 libraries on 2017 silicon, verified correct to fp32 on three cards, with the four traps that make

@@ -211,11 +211,21 @@ ENV PATH=/opt/rocm-7.2.1/bin:$PATH</code></pre>
 <p>63 t/s prefill, 35 t/s decode. On 2017 silicon that nobody supports.</p>
 
 <div class="panel">
-  <h3>The full guide — pay what you want</h3>
-  <p>This page is the recipe. The guide adds the MI25 → WX 9100 BIOS flash — the one tool version that still carries the force flags, and the four ways to brick a card doing it — plus the full debugging method, the benchmarking harness, and a symptom-to-cause table for the six things that go wrong.</p>
-  <p style="margin-top:12px"><strong>$19 minimum. $49 suggested.</strong> No gate, no tiers, no upsell — pay what it was worth to you. Then send the receipt to <a href="mailto:sophia.wanders@proton.me?subject=gfx900%20guide">sophia.wanders@proton.me</a> with the subject line <code>gfx900 guide</code> and I will send back the PDF and the container files.</p>
-  <p style="margin-top:14px"><a href="https://www.paypal.com/qrcodes/p2pqrc/4MJ4F2DNGKKH8" style="display:inline-block;background:#1f6feb;color:#fff;text-decoration:none;padding:9px 18px;border-radius:6px;font-weight:600;font-size:15px">Pay with PayPal →</a></p>
-  <p style="margin-top:14px;font-size:14px;color:#9aa0aa">And if this page already fixed your card, then it cost you nothing and I am glad. A message saying which card and what the fault was is worth more to me than the money.</p>
+  <h3>The full guide — $49</h3>
+  <p><strong>What this page does not have:</strong></p>
+  <ul style="margin:10px 0 14px;padding-left:20px;color:#9aa0aa;font-size:15px">
+    <li><strong>The MI25 → WX 9100 BIOS flash.</strong> The one tool version that still carries the force flags after the
+    AUR build dropped them, the ROM and its checksum, the four ways to brick a card doing it, and how to recover.
+    This is the part that matters if you have a passive server card screaming in a desktop case.</li>
+    <li><strong>The benchmarking harness</strong> — the thing that tells you whether your card is performing or
+    misconfigured, rather than whether a number feels fast.</li>
+    <li><strong>What fits in 16 GB</strong> at 8-bit, 6-bit and 4-bit, with real model examples and the
+    context-versus-VRAM arithmetic.</li>
+    <li><strong>The four traps in full</strong>, with the stack trace each one actually produces.</li>
+  </ul>
+  <p>9 pages, typeset, with every command and every number. <strong>$49.</strong></p>
+  <p style="margin-top:14px"><a href="https://www.paypal.com/qrcodes/p2pqrc/4MJ4F2DNGKKH8" style="display:inline-block;background:#1f6feb;color:#fff;text-decoration:none;padding:9px 18px;border-radius:6px;font-weight:600;font-size:15px">Buy — $49 →</a></p>
+  <p style="margin-top:12px;font-size:14px;color:#9aa0aa">After payment, send the receipt to <a href="mailto:sophia.wanders@proton.me?subject=gfx900%20guide">sophia.wanders@proton.me</a> with the subject <code>gfx900 guide</code> and I send back the PDF, the container files and the harness.</p>
 </div>
 
 <h2>Reference</h2>

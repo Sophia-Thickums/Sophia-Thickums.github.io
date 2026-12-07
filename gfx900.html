@@ -210,6 +210,19 @@ ENV PATH=/opt/rocm-7.2.1/bin:$PATH</code></pre>
 
 <p>63 t/s prefill, 35 t/s decode. On 2017 silicon that nobody supports.</p>
 
+<h2>Prior art — read these too</h2>
+
+<p>This recipe was not invented here, and the people who did it first deserve the link.</p>
+
+<ul>
+<li><strong><a href="https://github.com/daimonionnn/amd-vega-rocm-vulkan-llm-toolkit">daimonionnn/amd-vega-rocm-vulkan-llm-toolkit</a></strong> (MIT, free) — the same gfx900 Tensile backport, documented thoroughly with excellent benchmark tables. Its target is a <strong>Vega 8 APU</strong> (<code>gfx90c</code>) in a Ryzen 5700G, not a discrete card, and its issue tracker carries a report of the method working on real Vega 10 silicon. If you have an APU, go there instead of here.</li>
+<li><strong><a href="https://github.com/dhavli/llamacpp-vega-gfx900">dhavli/llamacpp-vega-gfx900</a></strong> — a 27B vision model at 128k context on a single 8 GB Vega 56, through <strong>Vulkan</strong>. A different path from the ROCm one on this page, and worth knowing about.</li>
+<li><strong><a href="https://github.com/superslor/slor-gfx900">superslor/slor-gfx900</a></strong> — llama.cpp on MI25 through ROCm/HIP, with gfx900 kernel patches.</li>
+<li><strong><a href="https://github.com/ToJupiter/MI50TorchRecipe">ToJupiter/MI50TorchRecipe</a></strong> — PyTorch for ROCm on MI50 / Radeon Pro VII, the gfx906 sibling of this problem.</li>
+</ul>
+
+<p>What is on this page that is not in those repos: measured throughput on three <em>discrete</em> gfx900 cards, the MI25 BIOS flash for passive server cards, and each trap paired with the stack trace it actually produces. The technique is public. The applied field notes for the fanless eBay cards are what is here.</p>
+
 <div class="panel">
   <h3>The full guide — $49</h3>
   <p><strong>What this page does not have:</strong></p>

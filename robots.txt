@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://sophia-thickums.github.io/sitemap.xml
